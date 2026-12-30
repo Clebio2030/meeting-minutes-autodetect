@@ -1,5 +1,6 @@
 // src/audio/mod.rs
 pub mod audio_processing;
+pub mod decoder;
 pub mod encode;
 pub mod ffmpeg;
 pub mod vad;
@@ -28,8 +29,6 @@ pub mod simple_level_monitor;
 pub mod buffer_pool;
 pub mod post_processor;
 pub mod hardware_detector;
-pub mod async_logger;
-pub mod batch_processor;
 pub mod system_detector;
 pub mod system_audio_commands;
 pub mod device_monitor;  // NEW: Device disconnect/reconnect monitoring
@@ -38,8 +37,20 @@ pub mod playback_monitor; // NEW: Playback device detection for BT warnings
 // Transcription module (provider abstraction, engine management, worker pool)
 pub mod transcription;
 
+// Shared utilities for import and retranscription
+pub(crate) mod common;
+
+// Shared constants
+pub mod constants;
+
+// Retranscription module (re-process stored audio with different settings)
+pub mod retranscription;
+
+// Import module (import external audio files as new meetings)
+pub mod import;
+
 pub use devices::{
-    default_input_device, default_output_device, get_device_and_config, list_audio_devices,
+    default_input_device, default_output_device, device_from_id, get_device_and_config, list_audio_devices,
     parse_audio_device, trigger_audio_permission,
     AudioDevice, AudioTranscriptionEngine, DeviceControl, DeviceType,
     LAST_AUDIO_CAPTURE,
@@ -99,4 +110,10 @@ pub use diagnostics::{
 pub use ffmpeg_mixer::{FFmpegAudioMixer, BufferStats, RNNOISE_APPLY_ENABLED};
 
 pub use vad::{extract_speech_16k};
+
+// Export decoder for retranscription
+pub use decoder::{decode_audio_file, DecodedAudio};
+
+// Export audio constants
+pub use constants::AUDIO_EXTENSIONS;
 

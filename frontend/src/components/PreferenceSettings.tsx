@@ -1,110 +1,94 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useState, useRef } from "react"
 import { Switch } from "./ui/switch"
 import { FolderOpen, Sun, Moon, Monitor } from "lucide-react"
 import { useTheme } from "@/contexts/ThemeContext"
 import { invoke } from "@tauri-apps/api/core"
 import Analytics from "@/lib/analytics"
 import AnalyticsConsentSwitch from "./AnalyticsConsentSwitch"
-
-interface StorageLocations {
-  database: string
-  models: string
-  recordings: string
-}
-
-interface NotificationSettings {
-  recording_notifications: boolean
-  time_based_reminders: boolean
-  meeting_reminders: boolean
-  respect_do_not_disturb: boolean
-  notification_sound: boolean
-  system_permission_granted: boolean
-  consent_given: boolean
-  manual_dnd_mode: boolean
-  notification_preferences: {
-    show_recording_started: boolean
-    show_recording_stopped: boolean
-    show_recording_paused: boolean
-    show_recording_resumed: boolean
-    show_transcription_complete: boolean
-    show_meeting_reminders: boolean
-    show_system_errors: boolean
-    meeting_reminder_minutes: number[]
-  }
-}
+import { useConfig, NotificationSettings } from "@/contexts/ConfigContext"
 
 type ThemeOption = 'light' | 'dark' | 'system';
 
 export function PreferenceSettings() {
   const { theme, setTheme } = useTheme();
-  const [notificationsEnabled, setNotificationsEnabled] = useState<boolean | null>(null);
-  const [notificationSettings, setNotificationSettings] = useState<NotificationSettings | null>(null);
-  const [storageLocations, setStorageLocations] = useState<StorageLocations | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [isInitialLoad, setIsInitialLoad] = useState(true);
-  const [previousNotificationsEnabled, setPreviousNotificationsEnabled] = useState<boolean | null>(null);
-
   const themeOptions: { value: ThemeOption; label: string; icon: React.ReactNode }[] = [
     { value: 'light', label: 'Light', icon: <Sun className="w-4 h-4" /> },
     { value: 'dark', label: 'Dark', icon: <Moon className="w-4 h-4" /> },
     { value: 'system', label: 'System', icon: <Monitor className="w-4 h-4" /> },
   ];
+  const {
+    notificationSettings,
+    storageLocations,
+    isLoadingPreferences,
+    loadPreferences,
+    updateNotificationSettings
+  } = useConfig();
 
+  const [notificationsEnabled, setNotificationsEnabled] = useState<boolean | null>(null);
+  const [isInitialLoad, setIsInitialLoad] = useState(true);
+  const [previousNotificationsEnabled, setPreviousNotificationsEnabled] = useState<boolean | null>(null);
+  const hasTrackedViewRef = useRef(false);
+
+  // Lazy load preferences on mount (only loads if not already cached)
   useEffect(() => {
-    const loadPreferences = async () => {
-      try {
-        // Load notification settings from backend
-        let settings: NotificationSettings | null = null;
-        try {
-          settings = await invoke<NotificationSettings>('get_notification_settings');
-          setNotificationSettings(settings);
-          // Notification enabled means both started and stopped notifications are enabled
-          setNotificationsEnabled(
-            settings.notification_preferences.show_recording_started &&
-            settings.notification_preferences.show_recording_stopped
-          );
-        } catch (notifError) {
-          console.error('Failed to load notification settings, using defaults:', notifError);
-          // Use default values if notification settings fail to load
-          setNotificationsEnabled(true);
-        }
+    loadPreferences();
+    // Reset tracking ref on mount (every tab visit)
+    hasTrackedViewRef.current = false;
+  }, [loadPreferences]);
 
-        // Load storage locations
-        const [dbDir, modelsDir, recordingsDir] = await Promise.all([
-          invoke<string>('get_database_directory'),
-          invoke<string>('whisper_get_models_directory'),
-          invoke<string>('get_default_recordings_folder_path')
-        ]);
+  // Track preferences viewed analytics on every tab visit (once per mount)
+  useEffect(() => {
+    if (hasTrackedViewRef.current) return;
 
-        setStorageLocations({
-          database: dbDir,
-          models: modelsDir,
-          recordings: recordingsDir
-        });
-
-        // Track preferences page view
+    const trackPreferencesViewed = async () => {
+      // Wait for notification settings to be available (either from cache or after loading)
+      if (notificationSettings) {
         await Analytics.track('preferences_viewed', {
-          notifications_enabled: settings?.notification_preferences.show_recording_started ? 'true' : 'false'
+          notifications_enabled: notificationSettings.notification_preferences.show_recording_started ? 'true' : 'false'
         });
-      } catch (error) {
-        console.error('Failed to load preferences:', error);
-      } finally {
-        setLoading(false);
-        setIsInitialLoad(false);
+        hasTrackedViewRef.current = true;
+      } else if (!isLoadingPreferences) {
+        // If not loading and no settings available, track with default value
+        await Analytics.track('preferences_viewed', {
+          notifications_enabled: 'false'
+        });
+        hasTrackedViewRef.current = true;
       }
     };
 
-    loadPreferences();
-  }, [])
+    trackPreferencesViewed();
+  }, [notificationSettings, isLoadingPreferences]);
+
+  // Update notificationsEnabled when notificationSettings are loaded from global state
+  useEffect(() => {
+    if (notificationSettings) {
+      // Notification enabled means both started and stopped notifications are enabled
+      const enabled =
+        notificationSettings.notification_preferences.show_recording_started &&
+        notificationSettings.notification_preferences.show_recording_stopped;
+      setNotificationsEnabled(enabled);
+      if (isInitialLoad) {
+        setPreviousNotificationsEnabled(enabled);
+        setIsInitialLoad(false);
+      }
+    } else if (!isLoadingPreferences) {
+      // If not loading and no settings, use default
+      setNotificationsEnabled(true);
+      if (isInitialLoad) {
+        setPreviousNotificationsEnabled(true);
+        setIsInitialLoad(false);
+      }
+    }
+  }, [notificationSettings, isLoadingPreferences, isInitialLoad])
 
   useEffect(() => {
     // Skip update on initial load or if value hasn't actually changed
     if (isInitialLoad || notificationsEnabled === null || notificationsEnabled === previousNotificationsEnabled) return;
     if (!notificationSettings) return;
 
-    const updateNotificationSettings = async () => {
+    const handleUpdateNotificationSettings = async () => {
       console.log("Updating notification settings to:", notificationsEnabled);
 
       try {
@@ -118,9 +102,8 @@ export function PreferenceSettings() {
           }
         };
 
-        console.log("Calling set_notification_settings with:", updatedSettings);
-        await invoke('set_notification_settings', { settings: updatedSettings });
-        setNotificationSettings(updatedSettings);
+        console.log("Calling updateNotificationSettings with:", updatedSettings);
+        await updateNotificationSettings(updatedSettings);
         setPreviousNotificationsEnabled(notificationsEnabled);
         console.log("Successfully updated notification settings to:", notificationsEnabled);
 
@@ -133,8 +116,8 @@ export function PreferenceSettings() {
       }
     };
 
-    updateNotificationSettings();
-  }, [notificationsEnabled])
+    handleUpdateNotificationSettings();
+  }, [notificationsEnabled, notificationSettings, isInitialLoad, previousNotificationsEnabled, updateNotificationSettings])
 
   const handleOpenFolder = async (folderType: 'database' | 'models' | 'recordings') => {
     try {
@@ -159,14 +142,23 @@ export function PreferenceSettings() {
     }
   };
 
-  if (loading || notificationsEnabled === null) {
+  // Show loading only if we're actually loading and don't have cached data
+  if (isLoadingPreferences && !notificationSettings && !storageLocations) {
     return <div className="max-w-2xl mx-auto p-6">Loading Preferences...</div>
   }
 
+  // Show loading if notificationsEnabled hasn't been determined yet
+  if (notificationsEnabled === null && !isLoadingPreferences) {
+    return <div className="max-w-2xl mx-auto p-6">Loading Preferences...</div>
+  }
+
+  // Ensure we have a boolean value for the Switch component
+  const notificationsEnabledValue = notificationsEnabled ?? false;
+
   return (
     <div className="space-y-6">
-      {/* Theme Section */}
-      <div className="bg-white dark:!bg-gray-800 rounded-lg border border-gray-200 dark:!border-gray-700 p-6 shadow-sm">
+      {/* Theme Section (fork feature) */}
+      <div className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-6 shadow-sm">
         <div>
           <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-2">Theme</h3>
           <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">Choose how Meetily looks. Select a theme or sync with your system settings.</p>
@@ -188,22 +180,21 @@ export function PreferenceSettings() {
           ))}
         </div>
       </div>
-
       {/* Notifications Section */}
-      <div className="bg-white dark:!bg-gray-800 rounded-lg border border-gray-200 dark:!border-gray-700 p-6 shadow-sm">
+      <div className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-6 shadow-sm">
         <div className="flex items-center justify-between">
           <div>
-            <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-2">Notifications</h3>
-            <p className="text-sm text-gray-600 dark:text-gray-400">Enable or disable notifications of start and end of meeting</p>
+            <h3 className="text-lg font-semibold text-gray-900 mb-2">Notifications</h3>
+            <p className="text-sm text-gray-600">Enable or disable notifications of start and end of meeting</p>
           </div>
-          <Switch checked={notificationsEnabled} onCheckedChange={setNotificationsEnabled} />
+          <Switch checked={notificationsEnabledValue} onCheckedChange={setNotificationsEnabled} />
         </div>
       </div>
 
       {/* Data Storage Locations Section */}
-      <div className="bg-white dark:!bg-gray-800 rounded-lg border border-gray-200 dark:!border-gray-700 p-6 shadow-sm">
-        <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-4">Data Storage Locations</h3>
-        <p className="text-sm text-gray-600 dark:text-gray-400 mb-6">
+      <div className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-6 shadow-sm">
+        <h3 className="text-lg font-semibold text-gray-900 mb-4">Data Storage Locations</h3>
+        <p className="text-sm text-gray-600 mb-6">
           View and access where Meetily stores your data
         </p>
 
@@ -239,14 +230,14 @@ export function PreferenceSettings() {
           </div> */}
 
           {/* Recordings Location */}
-          <div className="p-4 border dark:!border-gray-600 rounded-lg bg-gray-50 dark:!bg-gray-700">
-            <div className="font-medium mb-2 text-gray-900 dark:text-gray-100">Meeting Recordings</div>
-            <div className="text-sm text-gray-600 dark:text-gray-400 mb-3 break-all font-mono text-xs">
+          <div className="p-4 border rounded-lg bg-gray-50">
+            <div className="font-medium mb-2">Meeting Recordings</div>
+            <div className="text-sm text-gray-600 mb-3 break-all font-mono text-xs">
               {storageLocations?.recordings || 'Loading...'}
             </div>
             <button
               onClick={() => handleOpenFolder('recordings')}
-              className="flex items-center gap-2 px-3 py-2 text-sm border border-gray-300 dark:border-gray-500 rounded-md hover:bg-gray-100 dark:hover:bg-gray-600 transition-colors text-gray-700 dark:text-gray-300"
+              className="flex items-center gap-2 px-3 py-2 text-sm border border-gray-300 rounded-md hover:bg-gray-100 transition-colors"
             >
               <FolderOpen className="w-4 h-4" />
               Open Folder
@@ -254,15 +245,15 @@ export function PreferenceSettings() {
           </div>
         </div>
 
-        <div className="mt-4 p-3 bg-blue-50 dark:!bg-blue-900/30 rounded-md">
-          <p className="text-xs text-blue-800 dark:text-blue-300">
+        <div className="mt-4 p-3 bg-blue-50 rounded-md">
+          <p className="text-xs text-blue-800">
             <strong>Note:</strong> Database and models are stored together in your application data directory for unified management.
           </p>
         </div>
       </div>
 
       {/* Analytics Section */}
-      <div className="bg-white dark:!bg-gray-800 rounded-lg border border-gray-200 dark:!border-gray-700 p-6 shadow-sm">
+      <div className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-6 shadow-sm">
         <AnalyticsConsentSwitch />
       </div>
     </div>

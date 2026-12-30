@@ -4,25 +4,25 @@
         <br>
         Privacy-First AI Meeting Assistant
     </h1>
-    <a href="https://trendshift.io/repositories/13272" target="_blank"><img src="https://trendshift.io/api/badge/repositories/13272" alt="Zackriya-Solutions%2Fmeeting-minutes | Trendshift" style="width: 250px; height: 55px;" width="250" height="55"/></a>
-    <br>
-    <br>
-    <a href="https://github.com/Zackriya-Solutions/meeting-minutes/releases/"><img src="https://img.shields.io/badge/Pre_Release-Link-brightgreen" alt="Pre-Release"></a>
-    <a href="https://github.com/Zackriya-Solutions/meeting-minutes/releases"><img alt="GitHub Repo stars" src="https://img.shields.io/github/stars/zackriya-solutions/meeting-minutes?style=flat">
-</a>
- <a href="https://github.com/Zackriya-Solutions/meeting-minutes/releases"> <img alt="GitHub Downloads (all assets, all releases)" src="https://img.shields.io/github/downloads/zackriya-solutions/meeting-minutes/total?style=plastic"> </a>
-    <a href="https://github.com/Zackriya-Solutions/meeting-minutes/releases"><img src="https://img.shields.io/badge/License-MIT-blue" alt="License"></a>
-    <a href="https://github.com/Zackriya-Solutions/meeting-minutes/releases"><img src="https://img.shields.io/badge/Supported_OS-macOS,_Windows-white" alt="Supported OS"></a>
-    <a href="https://github.com/Zackriya-Solutions/meeting-minutes/releases"><img alt="GitHub Tag" src="https://img.shields.io/github/v/tag/zackriya-solutions/meeting-minutes?include_prereleases&color=yellow">
-</a>
-    <br>
     <h3>
     <br>
-    Open Source • Privacy-First • Enterprise-Ready
+    Open Core • Privacy-First • Enterprise-Ready
     </h3>
+    <a href="https://trendshift.io/repositories/21958" target="_blank"><img src="https://trendshift.io/api/badge/repositories/21958" alt="Zackriya-Solutions%2Fmeetily | Trendshift" style="width: 250px; height: 55px;" width="250" height="55"/></a>
+    <a href="https://trendshift.io/repositories/21958?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-21958" target="_blank" rel="noopener noreferrer"><a href="https://trendshift.io/repositories/21958?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-21958" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/21958/weekly?language=Rust" alt="Zackriya-Solutions%2Fmeetily | Trendshift" width="250" height="55"/></a><br>
+    <br>
+    <a href="https://github.com/Zackriya-Solutions/meetily/releases/"><img src="https://img.shields.io/badge/Pre_Release-Link-brightgreen" alt="Pre-Release"></a>
+    <a href="https://github.com/Zackriya-Solutions/meetily/releases"><img alt="GitHub Repo stars" src="https://img.shields.io/github/stars/Zackriya-Solutions/meetily?style=flat">
+</a>
+ <a href="https://github.com/Zackriya-Solutions/meetily/releases"> <img alt="GitHub Downloads (all assets, all releases)" src="https://img.shields.io/github/downloads/Zackriya-Solutions/meetily/total?style=plastic"> </a>
+    <a href="https://github.com/Zackriya-Solutions/meetily/releases"><img src="https://img.shields.io/badge/License-MIT-blue" alt="License"></a>
+    <a href="https://github.com/Zackriya-Solutions/meetily/releases"><img src="https://img.shields.io/badge/Supported_OS-macOS,_Windows,_Linux-white" alt="Supported OS"></a>
+    <a href="https://github.com/Zackriya-Solutions/meetily/releases"><img alt="GitHub Tag" src="https://img.shields.io/github/v/tag/Zackriya-Solutions/meetily?include_prereleases&color=yellow">
+</a>
+    <br>
     <p align="center">
     Get latest <a href="https://www.zackriya.com/meetily-subscribe/"><b>Product updates</b></a> <br><br>
-    <a href="https://meetily.zackriya.com"><b>Website</b></a> •
+    <a href="https://meetily.ai"><b>Website</b></a> •
     <a href="https://www.linkedin.com/company/106363062/"><b>LinkedIn</b></a> •
     <a href="https://discord.gg/crRymMQBFH"><b>Meetily Discord</b></a> •
     <a href="https://discord.com/invite/vCFJvN4BwJ"><b>Privacy-First AI</b></a> •
@@ -30,7 +30,8 @@
 </p>
     <p align="center">
 
- A privacy-first AI meeting assistant that captures, transcribes, and summarizes meetings entirely on your infrastructure. Built by expert AI engineers passionate about data sovereignty and open source solutions. Perfect for enterprises that need advanced meeting intelligence without compromising on privacy, compliance, or control.
+A privacy-first AI meeting assistant that captures, transcribes, and summarizes meetings entirely on your infrastructure. Built by expert AI engineers passionate about data sovereignty and open source solutions. Perfect for enterprises that need advanced meeting intelligence without compromising on privacy, compliance, or control.
+
 </p>
 
 <p align="center">
@@ -41,6 +42,12 @@
 
 </div>
 
+---
+
+> **Meetily PRO Upgrade Offer** - Meetily PRO is available for users who need speaker identification, API, MCP and other integrations, advanced exports, custom summary workflows, and team-ready features. Use coupon code **LAUNCH20** for **20% off** until the next Meetily Community Edition release. Pro adds speaker identification (who said what), custom summary templates, PDF/DOCX export, and MCP, CLI and webhook integrations. [Explore Meetily PRO →](https://meetily.ai/pro/)
+
+---
+
 <details>
 <summary>Table of Contents</summary>
 
@@ -49,11 +56,9 @@
 - [Features](#features)
 - [Installation](#installation)
 - [Key Features in Action](#key-features-in-action)
-- [Dark Mode (Fork Feature)](#-dark-mode-fork-feature)
-- [Meeting Auto-Detection (Fork Feature)](#meeting-auto-detection-fork-feature)
 - [System Architecture](#system-architecture)
 - [For Developers](#for-developers)
-- [Enterprise Solutions](#enterprise-solutions)
+- [Meetily PRO](#meetily-pro)
 - [Contributing](#contributing)
 - [License](#license)
 
@@ -61,7 +66,7 @@
 
 ## Introduction
 
-Meetily is a privacy-first AI meeting assistant that runs entirely on your local machine. It captures your meetings, transcribes them in real-time, and generates summaries, all without sending any data to the cloud. This makes it the perfect solution for professionals and enterprises who need to maintain complete control over their sensitive information.
+Meetily is a privacy-first AI meeting assistant that runs entirely on your local machine. It captures your meetings, transcribes them in real-time, and generates summaries with a local model by default. Audio and transcription never leave your device. If you choose a cloud AI provider for summaries, only the transcript text is sent to it. This makes it the perfect solution for professionals and enterprises who need to maintain complete control over their sensitive information.
 
 ## Why Meetily?
 
@@ -73,6 +78,9 @@ While there are many meeting transcription tools available, this solution stands
 - **Customizable:** Self-host and modify for your specific needs.
 
 <details>
+
+Note: Official builds are only on meetily.ai and github.com/Zackriya-Solutions/meetily/releases.
+    
 <summary>The Privacy Problem</summary>
 
 Meeting AI tools create significant privacy and compliance risks across all sectors:
@@ -92,54 +100,73 @@ Whether you're a defense consultant, enterprise executive, legal professional, o
 - **Local First:** All processing is done on your machine. No data ever leaves your computer.
 - **Real-time Transcription:** Get a live transcript of your meeting as it happens.
 - **AI-Powered Summaries:** Generate summaries of your meetings using powerful language models.
-- **Multi-Platform:** Works on macOS, Windows, and Linux.
+- **Multi-Platform:** Installers for Windows, macOS (Apple Silicon) and Linux, plus source builds.
 - **Open Source:** Meetily is open source and free to use.
-- **🆕 Meeting Auto-Detection:** Automatically detect Zoom, Microsoft Teams, and Google Meet meetings and start recording (Fork feature).
-- **🆕 Dark Mode:** Full dark mode support with Light, Dark, and System theme options.
+- **Flexible AI Provider Support:** Choose from Ollama (local), Claude, Groq, OpenRouter, or use your own OpenAI-compatible endpoint.
+- **Meeting Auto-Detection (fork feature):** Detect Zoom / Microsoft Teams meetings and optionally auto-start/stop recording (Settings → Auto-Detection). Opt-in, off by default.
+- **Dark Mode (fork feature):** Light, Dark, and System theme options (Settings → General → Theme).
 
 ## Installation
 
-### 🪟 **Windows**
+### Windows and macOS
 
-1. Download the latest `x64-setup.exe` from [Releases](https://github.com/Zackriya-Solutions/meeting-minutes/releases/latest)
-2. Right-click the downloaded file → **Properties** → Check **Unblock** → Click **OK**
-3. Run the installer (if Windows shows a security warning: Click **More info** → **Run anyway**)
+| Platform | Download Link | Instructions |
+|----------|---------------|-------------|
+| **Windows (x64)** | [.exe installer](https://github.com/Zackriya-Solutions/meetily/releases/download/v0.5.1/meetily_0.5.1_x64-setup.exe) | Download and run the installer |
+| **macOS (Apple Silicon)** | [.dmg installer](https://github.com/Zackriya-Solutions/meetily/releases/download/v0.5.1/meetily_0.5.1_aarch64.dmg) | Open the installer, drag **Meetily** to Applications, then open it from Applications |
 
-### 🍎 **macOS**
+> **Windows compatibility:** The packaged installer uses a Vulkan-enabled Whisper build. It requires an AVX2-capable x64 CPU; AVX-512 is not required. CUDA acceleration requires a source build configured with a compatible NVIDIA CUDA toolchain.
 
-### 🍎 **macOS** (M Series chips)
+### Linux (recommended): one-line install
 
-1. [meetily_0.1.1_aarch64.dmg](https://github.com/Zackriya-Solutions/meeting-minutes/releases/download/0.1.1/meetily_0.1.1_aarch64.dmg)
-2. Install the .dmg
-3. Then open **meetily.app** from Applications folder.
+Requires x86_64 Linux with glibc 2.35 or newer (.deb preferred, otherwise AppImage).
 
-> **⚠️ Data Migration:** The application will ask whether to import your old database through a popup window on first launch.
-
-### 🐧 **Linux**
-
-Build from source following our detailed guides:
-
-- [Building on Linux](docs/building_in_linux.md)
-- [General Build Instructions](docs/BUILDING.md)
-
-**Quick start:**
-
-```bash
-git clone https://github.com/Zackriya-Solutions/meeting-minutes
-cd meeting-minutes/frontend
-bun install
-bun run tauri:build
+```sh
+curl -fsSL https://raw.githubusercontent.com/Zackriya-Solutions/meetily/main/scripts/install-linux.sh | sh
 ```
 
-> **Note:** This fork uses [Bun](https://bun.sh/) as the package manager instead of pnpm. Install Bun with: `curl -fsSL https://bun.sh/install | bash`
+<details>
+<summary><b>Linux: installer options and manual installation</b></summary>
+
+Pass options after `sh -s --`:
+
+```sh
+# Install the AppImage instead of the .deb
+curl -fsSL https://raw.githubusercontent.com/Zackriya-Solutions/meetily/main/scripts/install-linux.sh | sh -s -- --appimage
+
+# Uninstall (keeps your meetings and settings unless you add --purge)
+curl -fsSL https://raw.githubusercontent.com/Zackriya-Solutions/meetily/main/scripts/install-linux.sh | sh -s -- --uninstall
+```
+
+Run it with `--help` to see all options.
+
+#### Manual install (.deb / AppImage)
+
+| Package | Download Link | Instructions |
+|---------|---------------|--------------|
+| **.deb** (x64, Debian/Ubuntu-compatible) | [.deb package](https://github.com/Zackriya-Solutions/meetily/releases/download/v0.5.1/meetily_0.5.1_amd64.deb) | `sudo apt install ./meetily_0.5.1_amd64.deb`, or alternatively `sudo dpkg -i meetily_0.5.1_amd64.deb` |
+| **AppImage** (x64) | [AppImage](https://github.com/Zackriya-Solutions/meetily/releases/download/v0.5.1/meetily_0.5.1_amd64.AppImage) | `chmod +x meetily_0.5.1_amd64.AppImage`, then `./meetily_0.5.1_amd64.AppImage`. System dependencies still apply; see the [Linux guide](https://github.com/Zackriya-Solutions/meetily/blob/main/docs/building_in_linux.md) |
+
+</details>
+
+To build from source, see [Building on Linux](docs/building_in_linux.md) or [General Build Instructions](docs/BUILDING.md).
 
 ## Key Features in Action
 
 ### 🎯 Local Transcription
 
 Transcribe meetings entirely on your device using **Whisper** or **Parakeet** models. No cloud required.
+
 <p align="center">
     <img src="docs/home.png" width="650" style="border-radius: 10px;" alt="Meetily Demo" />
+</p>
+
+### 📥 Import & Enhance `Beta`
+
+Import existing audio files to generate transcripts, or enhance to re-transcribe any recorded meeting with a different model or language, all processed locally.
+
+<p align="center">
+    <img src="docs/meetily-export.gif" width="650" style="border-radius: 10px;" alt="Import and Enhance" />
 </p>
 
 ### 🤖 AI-Powered Summaries
@@ -162,6 +189,14 @@ All data stays on your machine. Transcription models, recordings, and transcript
     <img src="docs/settings.png" width="650" style="border-radius: 10px;" alt="Local Transcription and storage" />
 </p>
 
+### 🌐 Custom OpenAI Endpoint Support
+
+Use your own OpenAI-compatible endpoint for AI summaries. Perfect for organizations with custom AI infrastructure or preferred providers.
+
+<p align="center">
+    <img src="docs/custom.png" width="650" style="border-radius: 10px;" alt="Custom OpenAI Endpoint Configuration" />
+</p>
+
 ### 🎙️ Professional Audio Mixing
 
 Capture microphone and system audio simultaneously with intelligent ducking and clipping prevention.
@@ -172,59 +207,23 @@ Capture microphone and system audio simultaneously with intelligent ducking and 
 
 ### ⚡ GPU Acceleration
 
-Built-in support for hardware acceleration across platforms:
+Acceleration depends on the platform and build you use:
 
-- **macOS**: Apple Silicon (Metal) + CoreML
-- **Windows/Linux**: NVIDIA (CUDA), AMD/Intel (Vulkan)
+- **macOS packages:** Metal and CoreML are enabled automatically.
+- **Windows packages:** Whisper is built with Vulkan support.
+- **Linux packages:** The `.deb` and AppImage use OpenBLAS (CPU acceleration). For GPU acceleration, build from source with the Vulkan or CUDA feature for your system.
+CUDA is available through an appropriately configured NVIDIA source build; the standard Windows installer does not select it automatically.
 
-Automatically enabled at build time - no configuration needed.
+## Meeting Auto-Detection & Dark Mode (fork features)
 
-### 🌙 Dark Mode (Fork Feature)
+This fork adds automatic meeting detection on top of upstream Meetily:
 
-Full theme support with three options:
+- Enable it in **Settings → Auto-Detection** (off by default). Settings persist on disk and monitoring resumes on app restart if left enabled.
+- **Zoom:** detected via the active-meeting process (`CptHost`, macOS). **Microsoft Teams:** detected via the Teams process. **Google Meet:** browser window-title detection is not implemented yet, so Meet is not reliably detected.
+- With auto-start on, recording starts through the normal recording flow (transcription-model checks included); auto-stop only stops a recording that auto-start began, never a manual one.
+- Detection only monitors process names locally; no meeting content is accessed before recording starts.
 
-- **Light Mode:** Clean, bright interface for daytime use
-- **Dark Mode:** Eye-friendly dark interface for low-light environments
-- **System:** Automatically matches your operating system's theme preference
-
-Configure your preferred theme in Settings → General → Theme.
-
-## Meeting Auto-Detection (Fork Feature)
-
-> **⚠️ Note:** This feature has been tested on macOS only. Windows support is experimental and untested.
-
-This fork adds automatic meeting detection that can start recording when you join a video call:
-
-### Supported Applications
-
-| Application | macOS | Windows | Linux |
-|-------------|-------|---------|-------|
-| **Zoom** | ✅ Full support | ⚠️ Untested | ⚠️ Untested |
-| **Microsoft Teams** | ✅ Full support | ⚠️ Untested | ⚠️ Untested |
-| **Google Meet** | 🔶 Limited* | ❌ Not implemented | ❌ Not implemented |
-
-*Google Meet runs in browsers, so detection requires window title inspection which has limited support.
-
-### How It Works
-
-1. **Process Monitoring:** The app monitors running processes to detect meeting applications
-2. **Meeting Detection:** When Zoom or Teams processes are detected, the app identifies an active meeting
-3. **Auto-Recording:** Optionally start recording automatically when a meeting is detected
-4. **Auto-Stop:** Optionally stop recording when the meeting ends
-
-### Configuration
-
-Enable meeting detection in Settings → Meeting Detection:
-
-- **Enable/Disable:** Toggle automatic meeting detection
-- **Auto-start Recording:** Automatically begin recording when a meeting is detected
-- **Auto-stop Recording:** Automatically stop recording when the meeting ends
-- **Notifications:** Get notified when meetings are detected
-- **Per-app Settings:** Enable/disable detection for specific apps (Zoom, Teams, Google Meet)
-
-### Privacy
-
-Meeting detection only monitors process names to identify video conferencing applications. **No meeting content, audio, or video is accessed until you explicitly start recording.** All detection happens locally on your device.
+Dark mode (Light / Dark / System) is configured in **Settings → General → Theme**.
 
 ## System Architecture
 
@@ -236,67 +235,55 @@ For more details, see the [Architecture documentation](docs/architecture.md).
 
 If you want to contribute to Meetily or build it from source, you'll need to have Rust and Node.js installed. For detailed build instructions, please see the [Building from Source guide](docs/BUILDING.md).
 
-### Package Manager
+## Meetily Pro
 
-This fork uses **[Bun](https://bun.sh/)** as the JavaScript package manager instead of pnpm:
+<p align="center">
+    <img src="docs/pv2.1.png" width="650" style="border-radius: 10px;" alt="Upcoming version" />
+</p>
 
-```bash
-# Install Bun (macOS/Linux)
-curl -fsSL https://bun.sh/install | bash
+**Meetily PRO** is a professional solution with advanced features for serious users and teams. 
 
-# Install Bun (Windows)
-powershell -c "irm bun.sh/install.ps1 | iex"
+### Community Thank-You Offer
 
-# Install dependencies
-cd frontend
-bun install
+Meetily Community Edition will remain **free and open source (MIT)**. PRO exists for users and teams who want a more advanced meeting workflow, including speaker identification, custom summary templates, advanced exports, auto-meeting detection, and AI assistant integrations (MCP, CLI, webhooks), and self-hosted deployment options for teams.
 
-# Development
-bun run tauri:dev
+For the community that helped Meetily grow, we are making the upgrade easier: use coupon code **LAUNCH20** for **20% off Meetily PRO** until the next Meetily Community Edition release.
 
-# Build
-bun run tauri:build
-```
+### Key Advantages Over Community Edition:
 
-### Development Commands
+- **Custom Summary Templates**: Tailor summaries to your specific workflow and needs
+- **Advanced Export Options**: PDF, DOCX, and Markdown exports with formatting
+- **Auto-detect and Join Meetings**: Automatic meeting detection and joining
+- **Speaker Identification**: Who said what, on your device, live and on imported audio
+- **Chat with Meetings**: AI-powered meeting insights and queries *(Coming Soon)*
+- **Calendar Integration**: Seamless integration with your calendar *(Coming Soon)*
+- **Self-Hosted Deployment**: Deploy on your own infrastructure for teams with our enterprise plan
+- **GDPR Compliance Built-In**: Privacy by design architecture with complete audit trails
+- **Priority Support**: Dedicated support for PRO users
 
-| Command | Description |
-|---------|-------------|
-| `bun install` | Install dependencies |
-| `bun dev` | Start Next.js dev server |
-| `bun run tauri:dev` | Start Tauri in development mode |
-| `bun run tauri:build` | Build production app |
-| `bun tauri dev` | Alternative dev command |
+### Who is PRO for?
 
-## Enterprise Solutions
+- **Teams and organizations** (2-100 users) requiring self-hosted deployment
+- **Power users** who need advanced export formats and custom workflows
+- **Compliance-focused organizations** requiring GDPR readiness
 
-**Meetily Enterprise** is available for on-premise deployment, giving organizations complete control over their meeting intelligence infrastructure. This enterprise version includes:
+> **Note:** Meetily Community Edition remains **free & open source forever** (MIT) with local transcription, AI summaries, and core features. PRO is a separate professional solution for users who need enhanced accuracy and advanced capabilities.
 
-- **100% On-Premise Deployment**: Your data never leaves your infrastructure
-- **Centralized Management**: Support for 100+ users with administrative controls
-- **Zero Vendor Lock-in**: Open source MIT license ensures complete ownership
-- **Compliance Ready**: Meet GDPR, SOX, HIPAA, and industry-specific requirements
-- **Custom Integration**: APIs and webhooks for enterprise systems
+Pro is $10/user/month, billed annually, with a 14-day free trial.
 
-For enterprise solutions: [https://meetily.zackriya.com](https://meetily.zackriya.com)
+For organizations needing 100+ users or managed compliance solutions, explore [https://meetily.ai/](https://meetily.ai/pricing).
+
+**Learn more about pricing and features:** [https://meetily.ai/pro/](https://meetily.ai/pro/)
 
 ## Contributing
 
-We welcome contributions from the community! If you have any questions or suggestions, please open an issue or submit a pull request. Please follow the established project structure and guidelines. For more details, refer to the [CONTRIBUTING.md](CONTRIBUTING.md) file.
+We welcome contributions to Meetily! Before starting, search existing issues and PRs and read [CONTRIBUTING.md](CONTRIBUTING.md). Coding agents should also follow [AGENTS.md](AGENTS.md). Use the [issue forms](https://github.com/Zackriya-Solutions/meetily/issues/new/choose) for actionable bug reports, feature requests, and documentation problems; ask usage questions in the [Meetily community chat](https://discord.gg/crRymMQBFH).
+
+Thanks for all the contributions. Our community is what makes this project possible.
 
 ## License
 
 MIT License - Feel free to use this project for your own purposes.
-
-## Contributions
-
-Thanks for all the contributions. Our community is what makes this project possible. Below is the list of contributors:
-
-<a href="https://github.com/zackriya-solutions/meeting-minutes/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=zackriya-solutions/meeting-minutes" />
-</a>
-
-We welcome contributions from the community! If you have any questions or suggestions, please open an issue or submit a pull request. Please follow the established project structure and guidelines. For more details, refer to the [CONTRIBUTING](CONTRIBUTING.md) file.
 
 ## Acknowledgments
 
@@ -308,5 +295,4 @@ We welcome contributions from the community! If you have any questions or sugges
 
 ## Star History
 
-[![Star History Chart](https://api.star-history.com/svg?repos=Zackriya-Solutions/meeting-minutes&type=Date)](https://star-history.com/#Zackriya-Solutions/meeting-minutes&Date)
-
+[![Star History Chart](https://api.star-history.com/chart?repos=Zackriya-Solutions/meetily&type=date&legend=top-left)](https://www.star-history.com/?repos=Zackriya-Solutions%2Fmeetily&type=date&legend=bottom-right)

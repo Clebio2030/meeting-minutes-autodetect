@@ -3,7 +3,10 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import Analytics from '@/lib/analytics';
-import { invoke } from '@/lib/tauri';
+import { invoke } from '@tauri-apps/api/core';
+import { useRecordingState } from '@/contexts/RecordingStateContext';
+import type { SummaryProcessResponse } from '@/types';
+
 
 
 interface SidebarItem {
@@ -24,20 +27,26 @@ interface TranscriptSearchResult {
   title: string;
   matchContext: string;
   timestamp: string;
-};
+}
+
+interface SummaryPoll {
+  processId: string;
+  timer: NodeJS.Timeout;
+  inFlight: boolean;
+}
 
 interface SidebarContextType {
   currentMeeting: CurrentMeeting | null;
   setCurrentMeeting: (meeting: CurrentMeeting | null) => void;
   sidebarItems: SidebarItem[];
   isCollapsed: boolean;
+  doodlePath: string | null;
+  doodleDate: string | null;
   toggleCollapse: () => void;
   meetings: CurrentMeeting[];
   setMeetings: (meetings: CurrentMeeting[]) => void;
   isMeetingActive: boolean;
   setIsMeetingActive: (active: boolean) => void;
-  isRecording: boolean;
-  setIsRecording: (recording: boolean) => void;
   handleRecordingToggle: () => void;
   searchTranscripts: (query: string) => Promise<void>;
   searchResults: TranscriptSearchResult[];
@@ -47,9 +56,12 @@ interface SidebarContextType {
   transcriptServerAddress: string;
   setTranscriptServerAddress: (address: string) => void;
   // Summary polling management
-  activeSummaryPolls: Map<string, NodeJS.Timeout>;
-  startSummaryPolling: (meetingId: string, processId: string, onUpdate: (result: any) => void) => void;
-  stopSummaryPolling: (meetingId: string) => void;
+  startSummaryPolling: (
+    meetingId: string,
+    processId: string,
+    onUpdate: (result: SummaryProcessResponse) => void | Promise<void>
+  ) => void;
+  stopSummaryPolling: (meetingId: string, processId?: string) => void;
   // Refetch meetings from backend
   refetchMeetings: () => Promise<void>;
 
@@ -68,25 +80,41 @@ export const useSidebar = () => {
 export function SidebarProvider({ children }: { children: React.ReactNode }) {
   const [currentMeeting, setCurrentMeeting] = useState<CurrentMeeting | null>({ id: 'intro-call', title: '+ New Call' });
   const [isCollapsed, setIsCollapsed] = useState(true);
+  const [doodlePath, setDoodlePath] = useState<string | null>(null);
+  const [doodleDate, setDoodleDate] = useState<string | null>(null);
   const [meetings, setMeetings] = useState<CurrentMeeting[]>([]);
   const [sidebarItems, setSidebarItems] = useState<SidebarItem[]>([]);
   const [isMeetingActive, setIsMeetingActive] = useState(false);
-  const [isRecording, setIsRecording] = useState(false);
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [serverAddress, setServerAddress] = useState('');
   const [transcriptServerAddress, setTranscriptServerAddress] = useState('');
-  const [activeSummaryPolls, setActiveSummaryPolls] = useState<Map<string, NodeJS.Timeout>>(new Map());
+  const summaryPollsRef = React.useRef(new Map<string, SummaryPoll>());
 
+  // Use recording state from RecordingStateContext (single source of truth)
+  const { isRecording } = useRecordingState();
 
   const pathname = usePathname();
   const router = useRouter();
+
+  useEffect(() => {
+    const sync = () => {
+      invoke<string | null>('doodle_sync').then(path => {
+        setDoodlePath(path);
+        setDoodleDate(new Date().toISOString().slice(0, 10));
+      }).catch(() => setDoodlePath(null));
+    };
+    const onVisibility = () => { if (document.visibilityState === 'visible') sync(); };
+    sync();
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
 
   // Extract fetchMeetings as a reusable function
   const fetchMeetings = React.useCallback(async () => {
     if (serverAddress) {
       try {
-        const meetings = await invoke('api_get_meetings') as Array<{id: string, title: string}>;
+        const meetings = await invoke('api_get_meetings') as Array<{ id: string, title: string }>;
         const transformedMeetings = meetings.map((meeting: any) => ({
           id: meeting.id,
           title: meeting.title
@@ -107,11 +135,8 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const fetchSettings = async () => {
-        
-        setServerAddress('http://localhost:5167');
-        setTranscriptServerAddress('http://127.0.0.1:8178/stream');
-        
-      
+      setServerAddress('http://localhost:5167');
+      setTranscriptServerAddress('http://127.0.0.1:8178/stream');
     };
     fetchSettings();
   }, []);
@@ -127,7 +152,6 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
     },
   ];
 
- 
 
   const toggleCollapse = () => {
     setIsCollapsed(!isCollapsed);
@@ -149,16 +173,24 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
   // Function to handle recording toggle from sidebar
   const handleRecordingToggle = () => {
     if (!isRecording) {
-      // If not recording, navigate to home page and set flag to start recording automatically
-      sessionStorage.setItem('autoStartRecording', 'true');
-      router.push('/');
-      
+      // Check if already on home page
+      if (pathname === '/') {
+        // Already on home - trigger recording directly via custom event
+        console.log('Triggering recording from sidebar (already on home page)');
+        window.dispatchEvent(new CustomEvent('start-recording-from-sidebar'));
+      } else {
+        // Not on home - navigate and use auto-start mechanism
+        console.log('Navigating to home page with auto-start flag');
+        sessionStorage.setItem('autoStartRecording', 'true');
+        router.push('/');
+      }
+
       // Track recording initiation from sidebar
       Analytics.trackButtonClick('start_recording', 'sidebar');
     }
     // The actual recording start/stop is handled in the Home component
   };
-  
+
   // Function to search through meeting transcripts
   const searchTranscripts = async (query: string) => {
     if (!query.trim()) {
@@ -181,107 +213,101 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
   };
 
   // Summary polling management
+  const stopSummaryPolling = React.useCallback((meetingId: string, processId?: string) => {
+    const poll = summaryPollsRef.current.get(meetingId);
+    if (!poll || (processId && poll.processId !== processId)) {
+      return;
+    }
+    clearInterval(poll.timer);
+    summaryPollsRef.current.delete(meetingId);
+  }, []);
+
   const startSummaryPolling = React.useCallback((
     meetingId: string,
     processId: string,
-    onUpdate: (result: any) => void
+    onUpdate: (result: SummaryProcessResponse) => void | Promise<void>
   ) => {
-    // Stop existing poll for this meeting if any
-    if (activeSummaryPolls.has(meetingId)) {
-      clearInterval(activeSummaryPolls.get(meetingId)!);
-    }
-
-    console.log(`📊 Starting polling for meeting ${meetingId}, process ${processId}`);
-
+    stopSummaryPolling(meetingId);
     let pollCount = 0;
-    const MAX_POLLS = 120; // 10 minutes at 5-second intervals
-
-    const pollInterval = setInterval(async () => {
-      pollCount++;
-
-      // Timeout safety: Stop after 10 minutes
-      if (pollCount >= MAX_POLLS) {
-        console.warn(`⏱️ Polling timeout for ${meetingId} after ${MAX_POLLS} iterations`);
-        clearInterval(pollInterval);
-        setActiveSummaryPolls(prev => {
-          const next = new Map(prev);
-          next.delete(meetingId);
-          return next;
-        });
-        onUpdate({
-          status: 'error',
-          error: 'Summary generation timed out after 10 minutes. Please try again or check your model configuration.'
-        });
+    const maxPolls = 200;
+    const poll = async () => {
+      const entry = summaryPollsRef.current.get(meetingId);
+      if (!entry || entry.processId !== processId || entry.inFlight) {
         return;
       }
+      entry.inFlight = true;
       try {
-        const result = await invoke('api_get_summary', {
-          meetingId: meetingId,
-        }) as any;
-
-        console.log(`📊 Polling update for ${meetingId}:`, result.status);
-
-        // Call the update callback with result
-        onUpdate(result);
-
-        // Stop polling if completed, error, failed, or idle (after initial processing)
-        if (result.status === 'completed' || result.status === 'error' || result.status === 'failed') {
-          console.log(`✅ Polling completed for ${meetingId}, status: ${result.status}`);
-          clearInterval(pollInterval);
-          setActiveSummaryPolls(prev => {
-            const next = new Map(prev);
-            next.delete(meetingId);
-            return next;
+        pollCount += 1;
+        if (pollCount >= maxPolls) {
+          await onUpdate({
+            status: 'error',
+            meetingName: null,
+            meeting_id: meetingId,
+            start: processId,
+            end: null,
+            data: null,
+            error: 'Summary generation timed out after 15 minutes. Please try again or check your model configuration.',
           });
-        } else if (result.status === 'idle' && pollCount > 1) {
-          // If we get 'idle' after polling started, process completed/disappeared
-          console.log(`✅ Process completed or not found for ${meetingId}, stopping poll`);
-          clearInterval(pollInterval);
-          setActiveSummaryPolls(prev => {
-            const next = new Map(prev);
-            next.delete(meetingId);
-            return next;
-          });
+          if (summaryPollsRef.current.get(meetingId) === entry) {
+            stopSummaryPolling(meetingId, processId);
+          }
+          return;
+        }
+
+        const result = await invoke<SummaryProcessResponse>('api_get_summary', { meetingId });
+        const current = summaryPollsRef.current.get(meetingId);
+        if (current !== entry || result.start !== processId) {
+          return;
+        }
+        await onUpdate(result);
+        if (summaryPollsRef.current.get(meetingId) !== entry) return;
+        if (
+          result.status === 'completed'
+          || result.status === 'error'
+          || result.status === 'failed'
+          || result.status === 'cancelled'
+          || (result.status === 'idle' && pollCount > 1)
+        ) {
+          stopSummaryPolling(meetingId, processId);
         }
       } catch (error) {
-        console.error(`❌ Polling error for ${meetingId}:`, error);
-        // Report error to callback
-        onUpdate({
-          status: 'error',
-          error: error instanceof Error ? error.message : 'Unknown error'
-        });
-        clearInterval(pollInterval);
-        setActiveSummaryPolls(prev => {
-          const next = new Map(prev);
-          next.delete(meetingId);
-          return next;
-        });
+        const current = summaryPollsRef.current.get(meetingId);
+        if (current !== entry) {
+          return;
+        }
+        try {
+          await onUpdate({
+            status: 'error',
+            meetingName: null,
+            meeting_id: meetingId,
+            start: processId,
+            end: null,
+            data: null,
+            error: error instanceof Error ? error.message : 'Unknown error',
+          });
+        } catch (callbackError) {
+          console.error('Failed to handle summary polling error:', callbackError);
+        } finally {
+          if (summaryPollsRef.current.get(meetingId) === entry) {
+            stopSummaryPolling(meetingId, processId);
+          }
+        }
+      } finally {
+        const current = summaryPollsRef.current.get(meetingId);
+        if (current === entry) {
+          current.inFlight = false;
+        }
       }
-    }, 5000); // Poll every 5 seconds
-
-    setActiveSummaryPolls(prev => new Map(prev).set(meetingId, pollInterval));
-  }, [activeSummaryPolls]);
-
-  const stopSummaryPolling = React.useCallback((meetingId: string) => {
-    const pollInterval = activeSummaryPolls.get(meetingId);
-    if (pollInterval) {
-      console.log(`⏹️ Stopping polling for meeting ${meetingId}`);
-      clearInterval(pollInterval);
-      setActiveSummaryPolls(prev => {
-        const next = new Map(prev);
-        next.delete(meetingId);
-        return next;
-      });
-    }
-  }, [activeSummaryPolls]);
-
-  // Cleanup all polling intervals on unmount
-  useEffect(() => {
-    return () => {
-      console.log('🧹 Cleaning up all summary polling intervals');
-      activeSummaryPolls.forEach(interval => clearInterval(interval));
     };
-  }, [activeSummaryPolls]);
+
+    const timer = setInterval(() => void poll(), 5000);
+    summaryPollsRef.current.set(meetingId, { processId, timer, inFlight: false });
+  }, [stopSummaryPolling]);
+
+  useEffect(() => () => {
+    summaryPollsRef.current.forEach(({ timer }) => clearInterval(timer));
+    summaryPollsRef.current.clear();
+  }, []);
 
 
 
@@ -291,13 +317,13 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
       setCurrentMeeting,
       sidebarItems,
       isCollapsed,
+      doodlePath,
+      doodleDate,
       toggleCollapse,
       meetings,
       setMeetings,
       isMeetingActive,
       setIsMeetingActive,
-      isRecording,
-      setIsRecording,
       handleRecordingToggle,
       searchTranscripts,
       searchResults,
@@ -306,7 +332,6 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
       serverAddress,
       transcriptServerAddress,
       setTranscriptServerAddress,
-      activeSummaryPolls,
       startSummaryPolling,
       stopSummaryPolling,
       refetchMeetings: fetchMeetings,

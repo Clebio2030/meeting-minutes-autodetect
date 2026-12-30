@@ -1,18 +1,55 @@
-import React, { useContext, useState } from 'react';
+import React, { useContext, useState, useEffect } from 'react';
 import { Switch } from '@/components/ui/switch';
-import { Info, Loader2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Info, Loader2, Copy, Check } from 'lucide-react';
 import { AnalyticsContext } from './AnalyticsProvider';
 import { loadStore, invoke } from '@/lib/tauri';
 import { Analytics } from '@/lib/analytics';
 import AnalyticsDataModal from './AnalyticsDataModal';
 
+const ANALYTICS_DEFAULT_OFF_MIGRATION_KEY = 'analyticsDefaultOffMigrationV1';
 
 export default function AnalyticsConsentSwitch() {
   const { setIsAnalyticsOptedIn, isAnalyticsOptedIn } = useContext(AnalyticsContext);
   const [isProcessing, setIsProcessing] = useState(false);
   const [showModal, setShowModal] = useState(false);
+  const [userId, setUserId] = useState<string>('');
+  const [isCopied, setIsCopied] = useState(false);
 
   // Note: Store loading is handled by AnalyticsProvider to avoid race conditions
+
+  useEffect(() => {
+    const loadUserId = async () => {
+      if (isAnalyticsOptedIn) {
+        try {
+          const id = await Analytics.getPersistentUserId();
+          setUserId(id);
+        } catch (error) {
+          console.error('Failed to load user ID:', error);
+        }
+      } else {
+        setUserId('');
+      }
+    };
+    loadUserId();
+  }, [isAnalyticsOptedIn]);
+
+  const handleCopyUserId = async () => {
+    if (!userId) return;
+
+    try {
+      await navigator.clipboard.writeText(userId);
+      setIsCopied(true);
+      setTimeout(() => setIsCopied(false), 2000);
+
+      // Track that user copied their ID
+      await Analytics.track('user_id_copied', {
+        user_id: userId
+      });
+    } catch (error) {
+      console.error('Failed to copy user ID:', error);
+    }
+  };
 
   const handleToggle = async (enabled: boolean) => {
     // If user is trying to DISABLE, show the modal first
@@ -40,10 +77,11 @@ export default function AnalyticsConsentSwitch() {
       const store = await loadStore('analytics.json', {
         autoSave: false,
         defaults: {
-          analyticsOptedIn: true
+          analyticsOptedIn: false
         }
       });
       await store.set('analyticsOptedIn', enabled);
+      await store.set(ANALYTICS_DEFAULT_OFF_MIGRATION_KEY, true);
       await store.save();
 
       if (enabled) {
@@ -55,11 +93,10 @@ export default function AnalyticsConsentSwitch() {
 
         // Identify user with enhanced properties immediately after init
         await Analytics.identify(userId, {
-          app_version: '0.1.1',
+          app_version: '0.5.1',
           platform: 'tauri',
           first_seen: new Date().toISOString(),
           os: navigator.platform,
-          user_agent: navigator.userAgent,
         });
 
         // Start analytics session with the same user ID
@@ -121,7 +158,7 @@ export default function AnalyticsConsentSwitch() {
         <div>
           <h3 className="text-base font-semibold text-gray-800 mb-2">Usage Analytics</h3>
           <p className="text-sm text-gray-600 mb-4">
-            Help us improve Meetily by sharing anonymous usage data. No personal content is collected—everything stays on your device.
+            Usage analytics is off by default. You can turn it on to share anonymous product and performance data; no personal content is collected.
           </p>
         </div>
 
@@ -129,7 +166,7 @@ export default function AnalyticsConsentSwitch() {
           <div>
             <h4 className="font-semibold text-gray-800">Enable Analytics</h4>
             <p className="text-sm text-gray-600">
-              {isProcessing ? 'Updating...' : 'Anonymous usage patterns only'}
+              {isProcessing ? 'Updating...' : 'Off unless you choose to enable it'}
             </p>
           </div>
           <div className="flex items-center gap-2 ml-4">
@@ -143,6 +180,44 @@ export default function AnalyticsConsentSwitch() {
             />
           </div>
         </div>
+
+        {/* User ID Display */}
+        {isAnalyticsOptedIn && userId && (
+          <div className="p-4 border rounded-lg bg-gray-50">
+            <div className="flex items-start justify-between gap-4">
+              <div className="flex-1 min-w-0">
+                <div className="font-medium text-gray-800 mb-1">Your User ID</div>
+                <p className="text-xs text-gray-600 mb-2">
+                  Share this ID when reporting issues to help us investigate your issue logs
+                </p>
+                <div className="flex items-center gap-2">
+                  <code className="text-xs text-gray-700 bg-white px-2 py-1 rounded border border-gray-300 font-mono flex-1 truncate">
+                    {userId}
+                  </code>
+                  <Button
+                    onClick={handleCopyUserId}
+                    variant="outline"
+                    size="sm"
+                    className="flex-shrink-0"
+                    title="Copy User ID"
+                  >
+                    {isCopied ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-green-600" />
+                        <span className="text-green-600">Copied!</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Copy</span>
+                      </>
+                    )}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         <div className="flex items-start gap-2 p-2 bg-blue-50 rounded border border-blue-200">
           <Info className="w-4 h-4 text-blue-600 mt-0.5 flex-shrink-0" />

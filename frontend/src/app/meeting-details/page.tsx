@@ -1,12 +1,15 @@
 "use client"
 import { useSidebar } from "@/components/Sidebar/SidebarProvider";
 import { useState, useEffect, useCallback, Suspense } from "react";
-import { Transcript, Summary } from "@/types";
+import { MeetingSummary, SummaryProcessResponse, Transcript } from "@/types";
 import PageContent from "./page-content";
 import { useRouter, useSearchParams } from "next/navigation";
 import Analytics from "@/lib/analytics";
 import { invoke } from "@tauri-apps/api/core";
 import { LoaderIcon } from "lucide-react";
+import { useConfig } from "@/contexts/ConfigContext";
+import { usePaginatedTranscripts } from "@/hooks/usePaginatedTranscripts";
+import { parseSummaryContent } from "@/lib/summary-content";
 
 interface MeetingDetailsResponse {
   id: string;
@@ -14,19 +17,38 @@ interface MeetingDetailsResponse {
   created_at: string;
   updated_at: string;
   transcripts: Transcript[];
+  folder_path?: string;
 }
 
 function MeetingDetailsContent() {
   const searchParams = useSearchParams();
   const meetingId = searchParams.get('id');
+  const source = searchParams.get('source'); // Check if navigated from recording
   const { setCurrentMeeting, refetchMeetings } = useSidebar();
+  const { isAutoSummary } = useConfig(); // Get auto-summary toggle state
   const router = useRouter();
   const [meetingDetails, setMeetingDetails] = useState<MeetingDetailsResponse | null>(null);
-  const [meetingSummary, setMeetingSummary] = useState<Summary | null>(null);
+  const [summaryResponse, setSummaryResponse] = useState<SummaryProcessResponse | null>(null);
+  const [meetingSummary, setMeetingSummary] = useState<MeetingSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [shouldAutoGenerate, setShouldAutoGenerate] = useState<boolean>(false);
   const [hasCheckedAutoGen, setHasCheckedAutoGen] = useState<boolean>(false);
+
+  // Use pagination hook for efficient transcript loading
+  const {
+    metadata,
+    segments,
+    transcripts,
+    isLoading: isLoadingTranscripts,
+    isLoadingMore,
+    hasMore,
+    totalCount,
+    loadedCount,
+    loadMore,
+    refetch,
+    error: transcriptError,
+  } = usePaginatedTranscripts({ meetingId: meetingId || '' });
 
   // Check if gemma3:1b model is available in Ollama
   const checkForGemmaModel = useCallback(async (): Promise<boolean> => {
@@ -45,19 +67,33 @@ function MeetingDetailsContent() {
   const setupAutoGeneration = useCallback(async () => {
     if (hasCheckedAutoGen) return; // Only check once
 
+    // Only auto-generate if navigated from recording
+    if (source !== 'recording') {
+      console.log('Not from recording navigation, skipping auto-generation');
+      setHasCheckedAutoGen(true);
+      return;
+    }
+
+    // Respect user's auto-summary toggle preference
+    if (!isAutoSummary) {
+      console.log('Auto-summary is disabled in settings');
+      setHasCheckedAutoGen(true);
+      return;
+    }
+
     try {
-      // ✅ STEP 1: Check what's currently in database
+      // Check what's currently in database
       const currentConfig = await invoke('api_get_model_config') as any;
 
-      // ✅ STEP 2: If DB already has a model, use it (never override!)
+      // If DB already has a model, use it (never override!)
       if (currentConfig && currentConfig.model) {
-        console.log('✅ Using existing model from DB:', currentConfig.model);
+        console.log('Using existing model from DB:', currentConfig.model);
         setShouldAutoGenerate(true);
         setHasCheckedAutoGen(true);
         return;
       }
 
-      // ✅ STEP 3: DB is empty - check if gemma3:1b exists as fallback
+      // DB is empty - check if gemma3:1b exists as fallback
       const hasGemma = await checkForGemmaModel();
 
       if (hasGemma) {
@@ -80,170 +116,111 @@ function MeetingDetailsContent() {
     }
 
     setHasCheckedAutoGen(true);
-  }, [hasCheckedAutoGen, checkForGemmaModel]);
+  }, [hasCheckedAutoGen, checkForGemmaModel, source, isAutoSummary]);
 
-  // Extract fetchMeetingDetails so it can be called from child components
+  // Sync meeting metadata from pagination hook to meeting details state
+  useEffect(() => {
+    if (isLoadingTranscripts || !meetingId || meetingId === 'intro-call' || metadata?.id !== meetingId) {
+      // Keep the current view until the selected meeting's first transcript page is ready.
+      return;
+    }
+
+    if (metadata) {
+      console.log('Meeting metadata loaded:', metadata);
+
+      // Build meeting details from metadata and paginated transcripts
+      setMeetingDetails({
+        id: metadata.id,
+        title: metadata.title,
+        created_at: metadata.created_at,
+        updated_at: metadata.updated_at,
+        transcripts: transcripts, // Paginated transcripts from hook
+        folder_path: metadata.folder_path, // For retranscription feature
+      });
+
+      // Sync with sidebar context
+      setCurrentMeeting({ id: metadata.id, title: metadata.title });
+    }
+  }, [metadata, transcripts, meetingId, isLoadingTranscripts, setCurrentMeeting]);
+
+  // Handle transcript loading errors
+  useEffect(() => {
+    if (transcriptError) {
+      console.error('Error loading transcripts:', transcriptError);
+      setError(transcriptError);
+    }
+  }, [transcriptError]);
+
+  // Extract fetchMeetingDetails for use in child components (now refetches via hook)
   const fetchMeetingDetails = useCallback(async () => {
     if (!meetingId || meetingId === 'intro-call') {
       return;
     }
 
-    try {
-      const data = await invoke('api_get_meeting', {
-        meetingId: meetingId,
-      }) as any;
-      console.log('Meeting details:', data);
-      setMeetingDetails(data);
+    // The usePaginatedTranscripts hook automatically refetches when meetingId changes
+    // This function is kept for compatibility with onMeetingUpdated callback
+    console.log('fetchMeetingDetails called - pagination hook will handle refetch');
+  }, [meetingId]);
 
-      // Sync with sidebar context
-      setCurrentMeeting({ id: data.id, title: data.title });
-    } catch (error) {
-      console.error('Error fetching meeting details:', error);
-      setError("Failed to load meeting details");
-    }
-  }, [meetingId, setCurrentMeeting]);
-
-  // Reset states when meetingId changes
+  // Reset states when meetingId changes (prevent race conditions)
   useEffect(() => {
     setMeetingDetails(null);
     setMeetingSummary(null);
+    setSummaryResponse(null);
     setError(null);
     setIsLoading(true);
+    // Reset auto-generation state to allow new meeting to be checked
+    setHasCheckedAutoGen(false);
+    setShouldAutoGenerate(false);
   }, [meetingId]);
 
   useEffect(() => {
-    console.log('🔍 MeetingDetails useEffect triggered - meetingId:', meetingId);
+    console.log('MeetingDetails useEffect triggered - meetingId:', meetingId);
 
     if (!meetingId || meetingId === 'intro-call') {
-      console.warn('⚠️ No valid meeting ID in URL - meetingId:', meetingId);
+      console.warn('No valid meeting ID in URL - meetingId:', meetingId);
       setError("No meeting selected");
       setIsLoading(false);
       Analytics.trackPageView('meeting_details');
       return;
     }
 
-    console.log('✅ Valid meeting ID found, fetching details for:', meetingId);
+    console.log('Valid meeting ID found, fetching details for:', meetingId);
 
     setMeetingDetails(null);
     setMeetingSummary(null);
+    setSummaryResponse(null);
     setError(null);
     setIsLoading(true);
 
+    let cancelled = false;
     const fetchMeetingSummary = async () => {
       try {
-        const summary = await invoke('api_get_summary', {
-          meetingId: meetingId,
-        }) as any;
-
-        console.log('🔍 FETCH SUMMARY: Raw response:', summary);
-
-        // Check if the summary request failed with 404 or error status, or if no summary exists yet (idle)
-        if (summary.status === 'error' || summary.error || summary.status === 'idle') {
-          console.warn('Meeting summary not found, error occurred, or no summary generated yet:', summary.error || 'idle');
-          setMeetingSummary(null);
-          return;
-        }
-
-        const summaryData = summary.data || {};
-
-        // Parse if it's a JSON string (backend may return double-encoded JSON)
-        let parsedData = summaryData;
-        if (typeof summaryData === 'string') {
-          try {
-            parsedData = JSON.parse(summaryData);
-          } catch (e) {
-            parsedData = {};
-          }
-        }
-
-        console.log('🔍 FETCH SUMMARY: Parsed data:', parsedData);
-
-        // Priority 1: BlockNote JSON format
-        if (parsedData.summary_json) {
-          setMeetingSummary(parsedData as any);
-          return;
-        }
-
-        // Priority 2: Markdown format
-        if (parsedData.markdown) {
-          setMeetingSummary(parsedData as any);
-          return;
-        }
-
-        // Legacy format - apply formatting
-        console.log('📦 LEGACY FORMAT: Detected legacy format, applying section formatting');
-
-        const { MeetingName, _section_order, ...restSummaryData } = parsedData;
-
-        // Format the summary data with consistent styling - PRESERVE ORDER
-        const formattedSummary: Summary = {};
-
-        // Use section order if available to maintain exact order and handle duplicates
-        const sectionKeys = _section_order || Object.keys(restSummaryData);
-
-        console.log('📦 LEGACY FORMAT: Processing sections:', sectionKeys);
-
-        for (const key of sectionKeys) {
-          try {
-            const section = restSummaryData[key];
-            // Comprehensive null checks to prevent the error
-            if (section &&
-              typeof section === 'object' &&
-              'title' in section &&
-              'blocks' in section) {
-
-              const typedSection = section as { title?: string; blocks?: any[] };
-
-              // Ensure blocks is an array before mapping
-              if (Array.isArray(typedSection.blocks)) {
-                formattedSummary[key] = {
-                  title: typedSection.title || key,
-                  blocks: typedSection.blocks.map((block: any) => ({
-                    ...block,
-                    // type: 'bullet',
-                    color: 'default',
-                    content: block?.content?.trim() || ''
-                  }))
-                };
-              } else {
-                // Handle case where blocks is not an array
-                console.warn(`📦 LEGACY FORMAT: Section ${key} has invalid blocks:`, typedSection.blocks);
-                formattedSummary[key] = {
-                  title: typedSection.title || key,
-                  blocks: []
-                };
-              }
-            } else {
-              console.warn(`📦 LEGACY FORMAT: Skipping invalid section ${key}:`, section);
-            }
-          } catch (error) {
-            console.warn(`📦 LEGACY FORMAT: Error processing section ${key}:`, error);
-            // Continue processing other sections
-          }
-        }
-
-        console.log('📦 LEGACY FORMAT: Formatted summary:', formattedSummary);
-        setMeetingSummary(formattedSummary);
+        const response = await invoke<SummaryProcessResponse>('api_get_summary', {
+          meetingId,
+        });
+        if (cancelled) return;
+        setSummaryResponse(response);
+        const summary = parseSummaryContent(response.data);
+        setMeetingSummary(response.status === 'idle' ? null : summary);
       } catch (error) {
-        console.error('❌ FETCH SUMMARY: Error fetching meeting summary:', error);
-        // Don't set error state for summary fetch failure, set to null to show generate button
+        if (cancelled) return;
+        console.error('FETCH SUMMARY: Error fetching meeting summary:', error);
         setMeetingSummary(null);
       }
     };
 
     const loadData = async () => {
       try {
-        await Promise.all([
-          fetchMeetingDetails(),
-          fetchMeetingSummary()
-        ]);
+        await fetchMeetingSummary();
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     };
 
     loadData();
-  }, [meetingId, fetchMeetingDetails]);
+    return () => { cancelled = true; };
+  }, [meetingId]);
 
   // Auto-generation check: runs when meeting is loaded with no summary
   useEffect(() => {
@@ -255,18 +232,20 @@ function MeetingDetailsContent() {
       // 4. Haven't checked yet
       if (
         meetingDetails &&
+        !isLoading &&
+        summaryResponse?.status === 'idle' &&
         meetingSummary === null &&
         meetingDetails.transcripts &&
         meetingDetails.transcripts.length > 0 &&
         !hasCheckedAutoGen
       ) {
-        console.log('🚀 No summary found, checking for auto-generation...');
+        console.log('No summary found, checking for auto-generation...');
         await setupAutoGeneration();
       }
     };
 
     checkAutoGen();
-  }, [meetingDetails, meetingSummary, hasCheckedAutoGen, setupAutoGeneration]);
+  }, [meetingDetails, meetingSummary, summaryResponse, isLoading, hasCheckedAutoGen, setupAutoGeneration]);
 
   if (error) {
     return (
@@ -284,13 +263,16 @@ function MeetingDetailsContent() {
     );
   }
 
-  if (isLoading || !meetingDetails) {
+  // Show loading spinner while initial data loads
+  if (isLoading || !meetingDetails || meetingDetails.id !== meetingId) {
     return <div className="flex items-center justify-center h-screen">
       <LoaderIcon className="animate-spin size-6 " />
     </div>;
   }
 
   return <PageContent
+    key={meetingId}
+    initialSummary={summaryResponse}
     meeting={meetingDetails}
     summaryData={meetingSummary}
     shouldAutoGenerate={shouldAutoGenerate}
@@ -301,6 +283,14 @@ function MeetingDetailsContent() {
       // Refetch meetings list to update sidebar
       await refetchMeetings();
     }}
+    onRefetchTranscripts={refetch}
+    // Pagination props for efficient transcript loading
+    segments={segments}
+    hasMore={hasMore}
+    isLoadingMore={isLoadingMore}
+    totalCount={totalCount}
+    loadedCount={loadedCount}
+    onLoadMore={loadMore}
   />;
 }
 

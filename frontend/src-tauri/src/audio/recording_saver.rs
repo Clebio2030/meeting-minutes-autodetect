@@ -8,7 +8,6 @@ use serde::{Serialize, Deserialize};
 use std::path::PathBuf;
 
 use super::recording_state::AudioChunk;
-use super::recording_preferences::load_recording_preferences;
 use super::audio_processing::create_meeting_folder;
 use super::incremental_saver::IncrementalAudioSaver;
 
@@ -54,7 +53,6 @@ pub struct RecordingSaver {
     meeting_name: Option<String>,
     metadata: Option<MeetingMetadata>,
     transcript_segments: Arc<Mutex<Vec<TranscriptSegment>>>,
-    chunk_receiver: Option<mpsc::UnboundedReceiver<AudioChunk>>,
     is_saving: Arc<Mutex<bool>>,
 }
 
@@ -66,7 +64,6 @@ impl RecordingSaver {
             meeting_name: None,
             metadata: None,
             transcript_segments: Arc::new(Mutex::new(Vec::new())),
-            chunk_receiver: None,
             is_saving: Arc::new(Mutex::new(false)),
         }
     }
@@ -85,8 +82,8 @@ impl RecordingSaver {
             // Write updated metadata to disk if folder exists
             if let Some(folder) = &self.meeting_folder {
                 let metadata_clone = metadata.clone();
-                if let Err(e) = self.write_metadata(folder, &metadata_clone) {
-                    warn!("Failed to update metadata with device info: {}", e);
+                if let Err(_) = self.write_metadata(folder, &metadata_clone) {
+                    warn!("Failed to update metadata with device info");
                 }
             }
         }
@@ -113,8 +110,8 @@ impl RecordingSaver {
 
         // NEW: Save incrementally to disk
         if let Some(folder) = &self.meeting_folder {
-            if let Err(e) = self.write_transcripts_json(folder) {
-                warn!("Failed to write incremental transcript update: {}", e);
+            if let Err(_) = self.write_transcripts_json(folder) {
+                warn!("Failed to write incremental transcript update");
             }
         }
     }
@@ -134,21 +131,41 @@ impl RecordingSaver {
         self.add_transcript_segment(segment);
     }
 
-    /// Start accumulation with incremental saving
-    pub fn start_accumulation(&mut self) -> mpsc::UnboundedSender<AudioChunk> {
-        info!("Initializing incremental audio saver for recording");
+    /// Start accumulation with optional incremental saving
+    ///
+    /// # Arguments
+    /// * `auto_save` - If true, creates checkpoints and enables saving. If false, audio chunks are discarded.
+    pub fn start_accumulation(
+        &mut self,
+        auto_save: bool,
+        mut receiver: mpsc::UnboundedReceiver<AudioChunk>,
+    ) {
+        if auto_save {
+            info!("Initializing incremental audio saver for recording (auto-save ENABLED)");
+        } else {
+            info!("Starting recording without audio saving (auto-save DISABLED - transcripts only)");
+        }
 
-        // Create channel for receiving audio chunks
-        let (sender, receiver) = mpsc::unbounded_channel::<AudioChunk>();
-        self.chunk_receiver = Some(receiver);
-
-        // Initialize meeting folder and incremental saver if meeting name provided
-        if let Some(name) = self.meeting_name.clone() {
-            match self.initialize_meeting_folder(&name) {
-                Ok(()) => info!("Successfully initialized meeting folder structure"),
-                Err(e) => {
-                    error!("Failed to initialize meeting folder: {}", e);
-                    // Continue anyway - will use fallback flat structure
+        // Initialize meeting folder and incremental saver ONLY if auto_save is enabled
+        if auto_save {
+            if let Some(name) = self.meeting_name.clone() {
+                match self.initialize_meeting_folder(&name, true) {
+                    Ok(()) => info!("Successfully initialized meeting folder with checkpoints"),
+                    Err(_) => {
+                        error!("Failed to initialize recording storage");
+                        // Continue anyway - will use fallback flat structure
+                    }
+                }
+            }
+        } else {
+            // When auto_save is false, still create meeting folder for transcripts/metadata
+            // but skip .checkpoints directory
+            if let Some(name) = self.meeting_name.clone() {
+                match self.initialize_meeting_folder(&name, false) {
+                    Ok(()) => info!("Successfully initialized meeting folder (transcripts only)"),
+                    Err(_) => {
+                        error!("Failed to initialize recording storage");
+                    }
                 }
             }
         }
@@ -156,56 +173,69 @@ impl RecordingSaver {
         // Start accumulation task
         let is_saving_clone = self.is_saving.clone();
         let incremental_saver_arc = self.incremental_saver.clone();
+        let save_audio = auto_save;
 
-        if let Some(mut receiver) = self.chunk_receiver.take() {
-            tokio::spawn(async move {
-                info!("Recording saver accumulation task started (incremental mode)");
+        tokio::spawn(async move {
+            info!("Recording saver accumulation task started (save_audio: {})", save_audio);
 
-                while let Some(chunk) = receiver.recv().await {
-                    // Check if we should continue saving
-                    let should_continue = if let Ok(is_saving) = is_saving_clone.lock() {
-                        *is_saving
-                    } else {
-                        false
-                    };
+            while let Some(chunk) = receiver.recv().await {
+                // Check if we should continue
+                let should_continue = if let Ok(is_saving) = is_saving_clone.lock() {
+                    *is_saving
+                } else {
+                    false
+                };
 
-                    if !should_continue {
-                        break;
-                    }
+                if !should_continue {
+                    break;
+                }
 
+                // Only process audio chunks if auto_save is enabled
+                if save_audio {
                     // Add chunk to incremental saver
                     if let Some(saver_arc) = &incremental_saver_arc {
                         let mut saver_guard = saver_arc.lock().await;
-                        if let Err(e) = saver_guard.add_chunk(chunk) {
-                            error!("Failed to add chunk to incremental saver: {}", e);
+                        if saver_guard.add_chunk(chunk).is_err() {
+                            error!("Failed to add chunk to incremental saver");
                         }
                     } else {
                         error!("Incremental saver not available while accumulating");
                     }
+                } else {
+                    // auto_save is false: discard audio chunk (no-op)
+                    // Transcription already happened in the pipeline before this point
                 }
+            }
 
-                info!("Recording saver accumulation task ended");
-            });
-        }
+            info!("Recording saver accumulation task ended");
+        });
 
         // Set saving flag
         if let Ok(mut is_saving) = self.is_saving.lock() {
             *is_saving = true;
         }
-
-        sender
     }
 
     /// Initialize meeting folder structure and metadata
-    fn initialize_meeting_folder(&mut self, meeting_name: &str) -> Result<()> {
+    ///
+    /// # Arguments
+    /// * `meeting_name` - Name of the meeting
+    /// * `create_checkpoints` - Whether to create .checkpoints/ directory and IncrementalAudioSaver
+    fn initialize_meeting_folder(&mut self, meeting_name: &str, create_checkpoints: bool) -> Result<()> {
         // Load preferences to get base recordings folder
         let base_folder = super::recording_preferences::get_default_recordings_folder();
 
-        // Create meeting folder structure
-        let meeting_folder = create_meeting_folder(&base_folder, meeting_name)?;
+        // Create meeting folder structure (with or without .checkpoints/ subdirectory)
+        let meeting_folder = create_meeting_folder(&base_folder, meeting_name, create_checkpoints)?;
 
-        // Initialize incremental saver
-        let incremental_saver = IncrementalAudioSaver::new(meeting_folder.clone(), 48000)?;
+        // Only initialize incremental saver if checkpoints are needed (auto_save is true)
+        if create_checkpoints {
+            let incremental_saver = IncrementalAudioSaver::new(meeting_folder.clone(), 48000)?;
+            self.incremental_saver = Some(Arc::new(AsyncMutex::new(incremental_saver)));
+            info!("Incremental audio saver initialized");
+        } else {
+            info!("⚠️  Skipped incremental audio saver (auto-save disabled)");
+        }
 
         // Create initial metadata
         let metadata = MeetingMetadata {
@@ -219,7 +249,7 @@ impl RecordingSaver {
                 microphone: None,  // Could be enhanced to store actual device names
                 system_audio: None,
             },
-            audio_file: "audio.mp4".to_string(),
+            audio_file: if create_checkpoints { "audio.mp4".to_string() } else { "".to_string() },
             transcript_file: "transcripts.json".to_string(),
             sample_rate: 48000,
             status: "recording".to_string(),
@@ -229,7 +259,6 @@ impl RecordingSaver {
         self.write_metadata(&meeting_folder, &metadata)?;
 
         self.meeting_folder = Some(meeting_folder);
-        self.incremental_saver = Some(Arc::new(AsyncMutex::new(incremental_saver)));
         self.metadata = Some(metadata);
 
         Ok(())
@@ -280,21 +309,20 @@ impl RecordingSaver {
         // Write to temp file with error handling
         std::fs::write(&temp_path, &json_string)
             .map_err(|e| {
-                error!("Failed to write transcript temp file to {}: {}", temp_path.display(), e);
+                error!("Failed to write transcript temp file");
                 anyhow::anyhow!("Failed to write temp file: {}", e)
             })?;
 
         // Verify temp file was written correctly
         if !temp_path.exists() {
-            error!("Temp transcript file does not exist after write: {}", temp_path.display());
+            error!("Temp transcript file does not exist after write");
             return Err(anyhow::anyhow!("Temp file verification failed"));
         }
 
         // Atomic rename
         std::fs::rename(&temp_path, &transcript_path)
             .map_err(|e| {
-                error!("Failed to rename transcript file from {} to {}: {}",
-                       temp_path.display(), transcript_path.display(), e);
+                error!("Failed to replace transcript file");
                 anyhow::anyhow!("Failed to rename transcript file: {}", e)
             })?;
 
@@ -325,7 +353,7 @@ impl RecordingSaver {
         app: &AppHandle<R>,
         recording_duration: Option<f64>
     ) -> Result<Option<String>, String> {
-        info!("Stopping recording saver - using incremental saving approach");
+        info!("Stopping recording saver");
 
         // Stop accumulation
         if let Ok(mut is_saving) = self.is_saving.lock() {
@@ -335,17 +363,12 @@ impl RecordingSaver {
         // Give time for final chunks
         tokio::time::sleep(tokio::time::Duration::from_millis(200)).await;
 
-        // Load recording preferences
-        let preferences = match load_recording_preferences(app).await {
-            Ok(prefs) => prefs,
-            Err(e) => {
-                warn!("Failed to load recording preferences: {}", e);
-                return Err(format!("Failed to load recording preferences: {}", e));
-            }
-        };
+        // Check if incremental saver exists (indicates auto_save was enabled)
+        let should_save_audio = self.incremental_saver.is_some();
 
-        if !preferences.auto_save {
-            info!("Auto-save disabled, skipping save");
+        if !should_save_audio {
+            info!("⚠️  No audio saver initialized (auto-save was disabled) - skipping audio finalization");
+            info!("✅ Transcripts and metadata already saved incrementally");
             return Ok(None);
         }
 
@@ -354,11 +377,11 @@ impl RecordingSaver {
             let mut saver = saver_arc.lock().await;
             match saver.finalize().await {
                 Ok(path) => {
-                    info!("✅ Successfully finalized audio: {}", path.display());
+                    info!("Successfully finalized audio");
                     path
                 }
                 Err(e) => {
-                    error!("❌ Failed to finalize incremental saver: {}", e);
+                    error!("Failed to finalize incremental saver");
                     return Err(format!("Failed to finalize audio: {}", e));
                 }
             }
@@ -370,17 +393,17 @@ impl RecordingSaver {
         // Save final transcripts.json with validation
         if let Some(folder) = &self.meeting_folder {
             if let Err(e) = self.write_transcripts_json(folder) {
-                error!("❌ Failed to write final transcripts: {}", e);
+                error!("Failed to write final transcripts");
                 return Err(format!("Failed to save transcripts: {}", e));
             }
 
             // Verify transcripts were written correctly
             let transcript_path = folder.join("transcripts.json");
             if !transcript_path.exists() {
-                error!("❌ Transcript file was not created at: {}", transcript_path.display());
+                error!("Transcript file was not created");
                 return Err("Transcript file verification failed".to_string());
             }
-            info!("✅ Transcripts saved and verified at: {}", transcript_path.display());
+            info!("Transcripts saved and verified");
         }
 
         // Update metadata to completed status with actual recording duration
@@ -399,7 +422,7 @@ impl RecordingSaver {
             });
 
             if let Err(e) = self.write_metadata(folder, &metadata) {
-                error!("❌ Failed to update metadata to completed: {}", e);
+                error!("Failed to update metadata to completed");
                 return Err(format!("Failed to update metadata: {}", e));
             }
 

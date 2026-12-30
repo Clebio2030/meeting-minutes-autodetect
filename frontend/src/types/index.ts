@@ -79,8 +79,66 @@ export interface BlockNoteBlock {
 export interface SummaryDataResponse {
   markdown?: string;
   summary_json?: BlockNoteBlock[];
+  reasoning_stripped?: boolean;
+  normalization_fallback?: boolean;
   // Legacy format fields
   MeetingName?: string;
   _section_order?: string[];
   [key: string]: any; // For legacy section data
+}
+
+export type MeetingSummary = Summary | SummaryDataResponse;
+
+export type SummaryProcessStatus =
+  | 'pending'
+  | 'processing'
+  | 'completed'
+  | 'failed'
+  | 'cancelled'
+  | 'error'
+  | 'idle';
+
+export interface ProcessTranscriptResponse {
+  message: string;
+  process_id: string;
+}
+
+export interface CancelSummaryResponse {
+  cancelled: boolean;
+  message: string;
+  meeting_id: string;
+}
+
+export interface SummaryProcessResponse {
+  status: SummaryProcessStatus;
+  meetingName: string | null;
+  meeting_id: string;
+  start: string | null;
+  end: string | null;
+  data: unknown | null;
+  error: string | null;
+}
+
+// Pagination types for optimized transcript loading
+export interface MeetingMetadata {
+  id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+  folder_path?: string;
+}
+
+export interface PaginatedTranscriptsResponse {
+  transcripts: Transcript[];
+  total_count: number;
+  has_more: boolean;
+}
+
+// Transcript segment data for virtualized display
+export interface TranscriptSegmentData {
+  id: string;
+  timestamp: number; // audio_start_time in seconds
+  endTime?: number; // audio_end_time in seconds
+  text: string;
+  confidence?: number;
 }

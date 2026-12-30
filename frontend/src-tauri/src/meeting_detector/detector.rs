@@ -3,14 +3,16 @@
 //! Provides process monitoring and meeting detection for Zoom, Teams, and Google Meet.
 
 use crate::meeting_detector::meeting_apps::*;
-use log::{debug, info, warn, error};
+use log::{error, info, warn};
+#[cfg(target_os = "macos")]
+use log::debug;
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use std::path::PathBuf;
 use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, RefreshKind, System};
-use tauri::{AppHandle, Emitter, Runtime, Manager};
+use tauri::{AppHandle, Emitter, Runtime};
 use tokio::sync::RwLock;
 
 /// Represents a detected meeting

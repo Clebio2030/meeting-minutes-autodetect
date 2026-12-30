@@ -14,7 +14,8 @@ pub type DecoderState = (Array3<f32>, Array3<f32>);
 
 const SUBSAMPLING_FACTOR: usize = 8;
 const WINDOW_SIZE: f32 = 0.01;
-const MAX_TOKENS_PER_STEP: usize = 10;
+const MAX_TOKENS_PER_STEP: usize = 3;
+const TDT_DURATIONS: [usize; 5] = [0, 1, 2, 3, 4];
 
 static DECODE_SPACE_RE: Lazy<Result<Regex, regex::Error>> =
     Lazy::new(|| Regex::new(r"\A\s|\s\B|(\s)\b"));
@@ -40,6 +41,8 @@ pub enum ParakeetError {
     OutputNotFound(String),
     #[error("Failed to get tensor shape for input: {0}")]
     TensorShape(String),
+    #[error("ONNX Runtime unavailable: {0}")]
+    RuntimeUnavailable(String),
 }
 
 pub struct ParakeetModel {
@@ -88,6 +91,9 @@ impl ParakeetModel {
         intra_threads: Option<usize>,
         try_quantized: bool,
     ) -> Result<Session, ParakeetError> {
+        crate::ensure_onnx_runtime_available()
+            .map_err(|error| ParakeetError::RuntimeUnavailable(error.to_string()))?;
+
         let providers = vec![CPUExecutionProvider::default().build()];
 
         // Try quantized version first if requested, fallback to regular version
@@ -179,7 +185,6 @@ impl ParakeetModel {
         waveforms: &ArrayViewD<f32>,
         waveforms_lens: &ArrayViewD<i64>,
     ) -> Result<(ArrayD<f32>, ArrayD<i64>), ParakeetError> {
-        log::trace!("Running Parakeet preprocessor inference...");
         let inputs = inputs![
             "waveforms" => TensorRef::from_array_view(waveforms.view())?,
             "waveforms_lens" => TensorRef::from_array_view(waveforms_lens.view())?,
@@ -203,7 +208,6 @@ impl ParakeetModel {
         audio_signal: &ArrayViewD<f32>,
         length: &ArrayViewD<i64>,
     ) -> Result<(ArrayD<f32>, ArrayD<i64>), ParakeetError> {
-        log::trace!("Running Parakeet encoder inference...");
         let inputs = inputs![
             "audio_signal" => TensorRef::from_array_view(audio_signal.view())?,
             "length" => TensorRef::from_array_view(length.view())?,
@@ -267,7 +271,6 @@ impl ParakeetModel {
         prev_state: &DecoderState,
         encoder_out: &ArrayViewD<f32>, // [time_steps, 1024]
     ) -> Result<(ArrayD<f32>, DecoderState), ParakeetError> {
-        log::trace!("Running Parakeet decoder inference...");
 
         // Get last token or blank_idx if empty
         let target_token = prev_tokens.last().copied().unwrap_or(self.blank_idx);
@@ -294,11 +297,6 @@ impl ParakeetModel {
             .get("outputs")
             .ok_or_else(|| ParakeetError::OutputNotFound("outputs".to_string()))?
             .try_extract_array()?;
-        log::trace!(
-            "Parakeet Logits shape: {:?}, vocab_size: {}",
-            logits.shape(),
-            self.vocab_size
-        );
         let state1 = outputs
             .get("output_states_1")
             .ok_or_else(|| ParakeetError::OutputNotFound("output_states_1".to_string()))?
@@ -368,17 +366,12 @@ impl ParakeetModel {
                 ))
             })?;
 
-            let vocab_logits = if probs.len() > self.vocab_size {
-                // TDT model - extract only vocabulary logits
-                log::trace!(
-                    "TDT model detected: splitting {} logits into vocab({}) + duration",
-                    probs.len(),
-                    self.vocab_size
-                );
-                &vocab_logits_slice[..self.vocab_size]
+            let is_tdt = probs.len() > self.vocab_size;
+            let (vocab_logits, duration_logits) = if is_tdt {
+                let (v, d) = vocab_logits_slice.split_at(self.vocab_size);
+                (v, Some(d))
             } else {
-                // Regular RNN-T model
-                vocab_logits_slice
+                (vocab_logits_slice, None)
             };
 
             // Get argmax token from vocabulary logits only
@@ -396,20 +389,34 @@ impl ParakeetModel {
                 emitted_tokens += 1;
             }
 
-            // Step logic from Python - simplified since step is always -1
-            if token == self.blank_idx || emitted_tokens == MAX_TOKENS_PER_STEP {
-                t += 1;
-                emitted_tokens = 0;
+            if let Some(duration_logits) = duration_logits {
+                // TDT: advance by the model's predicted duration (frames to skip).
+                let dur_idx = duration_logits
+                    .iter()
+                    .enumerate()
+                    .max_by(|(_, a), (_, b)| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal))
+                    .map(|(idx, _)| idx)
+                    .unwrap_or(0);
+                let mut skip = TDT_DURATIONS.get(dur_idx).copied().unwrap_or(1);
+
+                // Ensure forward progress on blank-with-zero-duration, and cap
+                // same-frame emissions to avoid runaway repetition.
+                if skip == 0 && (token == self.blank_idx || emitted_tokens >= MAX_TOKENS_PER_STEP) {
+                    skip = 1;
+                }
+                if skip > 0 {
+                    t += skip;
+                    emitted_tokens = 0;
+                }
+            } else {
+                // RNN-T greedy: advance one frame on blank or after emission cap.
+                if token == self.blank_idx || emitted_tokens >= MAX_TOKENS_PER_STEP {
+                    t += 1;
+                    emitted_tokens = 0;
+                }
             }
         }
 
-        // NEW: Log if no tokens were decoded (helps debugging empty transcriptions)
-        if tokens.is_empty() {
-            log::debug!(
-                "Parakeet decoded zero tokens (all blank) for audio with {} encoding timesteps - audio may be too short or low energy",
-                encodings_len
-            );
-        }
 
         Ok((tokens, timestamps))
     }

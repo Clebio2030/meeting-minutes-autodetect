@@ -6,7 +6,6 @@
 **/models/*.bin
 /.pnp
 .pnp.*
-pnpm-lock.yaml
 package-lock.json
 .yarn/*
 !.yarn/patches
@@ -44,7 +43,7 @@ yarn-error.log*
 .pnpm-debug.log*
 
 # env files (can opt-in for committing if needed)
-.env*
+.env
 
 # vercel
 .vercel
