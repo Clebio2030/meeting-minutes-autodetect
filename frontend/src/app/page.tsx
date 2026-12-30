@@ -15,6 +15,7 @@ import { useModalState } from '@/hooks/useModalState';
 import { useRecordingStateSync } from '@/hooks/useRecordingStateSync';
 import { useRecordingStart } from '@/hooks/useRecordingStart';
 import { useRecordingStop } from '@/hooks/useRecordingStop';
+import { useMeetingDetectionAutoRecording } from '@/hooks/useMeetingDetectionAutoRecording';
 import { useTranscriptRecovery } from '@/hooks/useTranscriptRecovery';
 import { TranscriptRecovery } from '@/components/TranscriptRecovery';
 import { indexedDBService } from '@/services/indexedDBService';
@@ -47,6 +48,14 @@ export default function Home() {
     setIsRecordingState,
     setIsRecordingDisabled
   );
+
+  // Fork feature: auto-start/stop recording when a meeting app is detected.
+  // Reuses the official start/stop flows (model checks, save, navigation).
+  useMeetingDetectionAutoRecording({
+    isRecording: recordingState.isRecording,
+    onAutoStart: handleRecordingStart,
+    onAutoStop: () => handleRecordingStop(true),
+  });
 
   // Recovery hook
   const {
@@ -189,7 +198,7 @@ export default function Home() {
   const isProcessingStop = status === RecordingStatus.PROCESSING_TRANSCRIPTS || isProcessing;
 
   return (
-    <div className="flex flex-col h-screen bg-gray-50">
+    <div className="flex flex-col h-screen bg-gray-50 dark:bg-gray-900">
       {/* All Modals supported*/}
       <SettingsModals
         modals={modals}

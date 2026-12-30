@@ -43,6 +43,7 @@ pub mod config;
 pub mod console_utils;
 pub mod database;
 pub mod doodle;
+pub mod meeting_detector;
 pub mod notifications;
 pub mod ollama;
 pub mod onboarding;
@@ -579,6 +580,7 @@ pub fn run() {
         )) as NotificationManagerState<tauri::Wry>)
         .manage(audio::init_system_audio_state())
         .manage(summary::summary_engine::ModelManagerState(Arc::new(tokio::sync::Mutex::new(None))))
+        .manage(meeting_detector::commands::init_meeting_detector_state())
         .setup(|_app| {
             let verbose = cfg!(debug_assertions)
                 || std::env::var("MEETILY_DEBUG_LOG")
@@ -951,6 +953,15 @@ pub fn run() {
             audio::import::start_import_audio_command,
             audio::import::cancel_import_command,
             audio::import::is_import_in_progress_command,
+            // Meeting detection commands (fork feature)
+            meeting_detector::commands::enable_meeting_detection,
+            meeting_detector::commands::disable_meeting_detection,
+            meeting_detector::commands::get_meeting_detection_status,
+            meeting_detector::commands::get_meeting_detection_settings,
+            meeting_detector::commands::set_meeting_detection_settings,
+            meeting_detector::commands::check_for_active_meeting,
+            meeting_detector::commands::start_meeting_monitor,
+            meeting_detector::commands::stop_meeting_monitor,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

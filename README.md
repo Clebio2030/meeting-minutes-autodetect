@@ -103,6 +103,8 @@ Whether you're a defense consultant, enterprise executive, legal professional, o
 - **Multi-Platform:** Installers for Windows, macOS (Apple Silicon) and Linux, plus source builds.
 - **Open Source:** Meetily is open source and free to use.
 - **Flexible AI Provider Support:** Choose from Ollama (local), Claude, Groq, OpenRouter, or use your own OpenAI-compatible endpoint.
+- **Meeting Auto-Detection (fork feature):** Detect Zoom / Microsoft Teams meetings and optionally auto-start/stop recording (Settings → Auto-Detection). Opt-in, off by default.
+- **Dark Mode (fork feature):** Light, Dark, and System theme options (Settings → General → Theme).
 
 ## Installation
 
@@ -211,6 +213,17 @@ Acceleration depends on the platform and build you use:
 - **Windows packages:** Whisper is built with Vulkan support.
 - **Linux packages:** The `.deb` and AppImage use OpenBLAS (CPU acceleration). For GPU acceleration, build from source with the Vulkan or CUDA feature for your system.
 CUDA is available through an appropriately configured NVIDIA source build; the standard Windows installer does not select it automatically.
+
+## Meeting Auto-Detection & Dark Mode (fork features)
+
+This fork adds automatic meeting detection on top of upstream Meetily:
+
+- Enable it in **Settings → Auto-Detection** (off by default). Settings persist on disk and monitoring resumes on app restart if left enabled.
+- **Zoom:** detected via the active-meeting process (`CptHost`, macOS). **Microsoft Teams:** detected via the Teams process. **Google Meet:** browser window-title detection is not implemented yet, so Meet is not reliably detected.
+- With auto-start on, recording starts through the normal recording flow (transcription-model checks included); auto-stop only stops a recording that auto-start began, never a manual one.
+- Detection only monitors process names locally; no meeting content is accessed before recording starts.
+
+Dark mode (Light / Dark / System) is configured in **Settings → General → Theme**.
 
 ## System Architecture
 
